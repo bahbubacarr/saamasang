@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+body{margin:0;padding:14px;font:16px/1.5 system-ui,sans-serif;background:#f6f4ee;color:#1d1d1b;max-width:760px;margin:auto}
+h1{text-align:center;margin:4px 0;font-size:28px}.school{text-align:center;font-weight:700;color:#1b3a6b}
+section{background:#fff;border-radius:14px;padding:14px;margin:12px 0;overflow-x:auto}
+#cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{background:#fff;border-radius:12px;padding:12px;border-top:8px solid}
+.card b{font-size:34px;display:block}
+table{width:100%;border-collapse:collapse}td,th{padding:6px 4px;border-bottom:1px solid #ddd;text-align:center}
+input,select,button{font:inherit;padding:9px;margin:4px 0;width:100%;box-sizing:border-box;border-radius:8px;border:1px solid #ccc}
+button{background:#1b3a6b;color:#fff;font-weight:600}td button{width:auto;padding:2px 8px}
+</style></head><body>
+<div class="school">SAAMASANG TECHNICAL UPPER &amp; SENIOR SECONDARY SCHOOL</div>
+<h1>Annual Inter House Competition 2027</h1>
+<section style="text-align:center;font-size:22px;font-weight:800" id="leader">Loading…</section>
+<div id="cards"></div>
+<section id="final" hidden style="text-align:center"></section>
+<? if (admin) { ?>
+<section><h2>Admin</h2>
+<input id="pw" type="password" placeholder="Admin password">
+<input id="name" placeholder="Event name" maxlength="80">
+<select id="cat"><option>Track</option><option>Field</option><option>Sports</option><option>Cultural</option><option>Academic</option><option>Bonus / Penalty</option><option>Other</option></select>
+<input id="p0" type="number" placeholder="Red points"><input id="p1" type="number" placeholder="Blue points">
+<input id="p2" type="number" placeholder="Green points"><input id="p3" type="number" placeholder="Yellow points">
+<button id="save">Add result</button><button id="end">End competition</button><div id="msg"></div></section>
+<? } ?>
+<section><h2>Graph analysis</h2><div>Total points</div><div id="bars"></div><div>Points race, event by event</div><div id="line"></div></section>
+<section><h2>Event results</h2><table id="table"></table></section>
+<script>
+var ADMIN = "<?= admin ?>" === "true";
+var N=['Red','Blue','Green','Yellow'],C=['#d32f2f','#1976d2','#2e7d32','#f2b01e'];
+var data=[],editing=null,finished=false;
+function $(i){return document.getElementById(i)}
+function el(t,x){var e=document.createElement(t);if(x!=null)e.textContent=x;return e}
+function draw(state){
+  var list=state.list;finished=state.done;data=list;
+  var tot=[0,0,0,0],run=[[0],[0],[0],[0]];
+  list.forEach(function(ev){ev.p.forEach(function(v,i){tot[i]+=v;run[i].push(tot[i])})});
+  var max=Math.max.apply(null,tot),sum=tot.reduce(function(a,v){return a+Math.max(0,v)},0);
+  var lead=N.filter(function(n,i){return tot[i]===max});
+  $('leader').textContent=!list.length?'No results yet':(lead.length>1?'Tie: '+lead.join(' & '):'Leading: '+lead[0]+' House');
+  $('cards').textContent='';
+  N.forEach(function(n,i){
+    var d=el('div',n+' House');d.className='card';d.style.borderColor=C[i];d.style.background=C[i];d.style.color=i===3?'#1d1d1b':'#fff';
+    d.appendChild(el('b',tot[i]));d.appendChild(el('span',(sum?Math.max(0,tot[i])/sum*100:0).toFixed(1)+'%'));
+    $('cards').appendChild(d)});
+  var F=$('final');F.textContent='';F.hidden=!(finished&&list.length);
+  if(!F.hidden){
+    F.appendChild(el('h2',(lead.length>1?'Joint winners: ':'Winner: ')+lead.map(function(n){return n+' House'}).join(' & ')));
+    [0,1,2,3].sort(function(a,b){return tot[b]-tot[a]}).forEach(function(i){
+      var r=1+tot.filter(function(v){return v>tot[i]}).length;F.appendChild(el('div',r+'. '+N[i]+' House: '+tot[i]+' points'))});
+  }
+  if(ADMIN){$('end').textContent=finished?'Reopen scoring':'End competition';$('save').disabled=finished}
+  // charts use numbers and fixed labels only
+  var top=Math.max(1,max),s='<svg viewBox="0 0 320 170" width="100%">';
+  tot.forEach(function(v,i){var h=Math.max(0,v)/top*125,x=15+i*78;
+    s+='<rect x="'+x+'" y="'+(145-h)+'" width="55" height="'+h+'" fill="'+C[i]+'"/><text x="'+(x+27)+'" y="'+(140-h)+'" text-anchor="middle">'+v+'</text><text x="'+(x+27)+'" y="163" text-anchor="middle">'+N[i]+'</text>'});
+  $('bars').innerHTML=s+'</svg>';
+  var all=[].concat.apply([],run),hi=Math.max.apply(null,all),lo=Math.min.apply(null,all),span=hi-lo||1;
+  s='<svg viewBox="0 0 320 160" width="100%"><text x="2" y="14">'+hi+'</text><text x="2" y="150">'+lo+'</text>';
+  run.forEach(function(a,i){s+='<polyline fill="none" stroke-width="3" stroke="'+C[i]+'" points="'+a.map(function(v,j){return (35+j*280/(list.length||1))+','+(145-(v-lo)/span*130)}).join(' ')+'"/>'});
+  $('line').innerHTML=s+'</svg>';
+  var t=$('table');t.textContent='';
+  var hr=el('tr');['Event'].concat(N).forEach(function(n){hr.appendChild(el('th',n))});t.appendChild(hr);
+  list.slice().reverse().forEach(function(ev){
+    var r=el('tr'),first=el('td',ev.name+' ('+ev.cat+')');r.appendChild(first);
+    ev.p.forEach(function(v){r.appendChild(el('td',v))});
+    if(ADMIN){var a=el('td'),e=el('button','Edit'),d=el('button','Delete');
+      e.onclick=function(){editing=ev;$('name').value=ev.name;$('cat').value=ev.cat;ev.p.forEach(function(v,i){$('p'+i).value=v});$('save').textContent='Save changes';$('name').scrollIntoView()};
+      d.onclick=function(){if(d.textContent==='Delete'){d.textContent='Confirm';return}send('delete',{row:ev.row,oldName:ev.name})};
+      a.appendChild(e);a.appendChild(d);r.appendChild(a)}
+    t.appendChild(r)});
+}
+function send(action,ev){
+  $('msg').textContent='Saving…';$('save').disabled=true;
+  google.script.run.withSuccessHandler(function(l){
+    editing=null;$('name').value='';[0,1,2,3].forEach(function(i){$('p'+i).value=''});
+    $('save').textContent='Add result';$('save').disabled=false;$('msg').textContent='Done';draw(l)})
+  .withFailureHandler(function(e){$('msg').textContent=e.message;$('save').disabled=finished})
+  .change($('pw').value,action,ev);
+}
+if(ADMIN)$('end').onclick=function(){
+  var b=$('end');
+  if(!finished&&b.textContent!=='Tap again to end'){b.textContent='Tap again to end';return}
+  send(finished?'reopen':'end',{});
+};
+if(ADMIN)$('save').onclick=function(){
+  var name=$('name').value.trim();if(!name){$('msg').textContent='Enter the event name';return}
+  send('save',{row:editing?editing.row:0,oldName:editing?editing.name:'',name:name,cat:$('cat').value,p:[0,1,2,3].map(function(i){return $('p'+i).value})});
+};
+function load(){google.script.run.withSuccessHandler(draw).getState()}
+load();setInterval(load,30000);
+</script></body></html>
